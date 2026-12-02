@@ -1,4 +1,4 @@
-/* UnCensored core — pure, dependency-free utilities. */
+/* Yandex-Music-UnCensored core — pure, dependency-free utilities. */
 (function(root,factory){const v=factory();if(typeof module==='object'&&module.exports)module.exports=v;else Object.defineProperty(root,'FKBrowserCore',{value:v,configurable:true});})(globalThis,()=>{
   'use strict';
   const HOSTS=new Set(['raw.githubusercontent.com']);
