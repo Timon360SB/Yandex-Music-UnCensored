@@ -10,7 +10,7 @@ test('Chrome, popup and local catalog use the exact public brand',()=>{
  const m=JSON.parse(read('manifest.json'));
  assert.equal(m.name,name);
  assert.equal(m.action.default_title,name);
- assert.equal(m.version,'0.4.7');
+ assert.equal(m.version,'0.4.8');
  assert.ok(read('popup.html').includes('<title>'+name+'</title>'));
  const h=read('popup.html').match(/<h1\b([^>]*)>([\s\S]*?)<\/h1>/i);
  assert.ok(h);

@@ -5,7 +5,7 @@ const ext=path.join(__dirname,'../extension');
 const read=f=>fs.readFileSync(path.join(ext,f),'utf8');
 test('manifest loads native-only theme, no separate stage or lyrics replica',()=>{
  const m=JSON.parse(read('manifest.json'));
- assert.equal(m.version,'0.4.7');
+ assert.equal(m.version,'0.4.8');
  assert.deepEqual(m.permissions,['storage','activeTab','tabCapture','offscreen']);
  assert.deepEqual(m.host_permissions,['https://raw.githubusercontent.com/*']);
  const isolated=m.content_scripts.find(s=>s.world==='ISOLATED');

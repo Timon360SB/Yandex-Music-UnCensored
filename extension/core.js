@@ -5,15 +5,86 @@
   const ROOT=/^\/(?:Hazzz895\/FckCensorData|fcensor-data\/FkCensorData(?:_0[1-9]|_[1-9][0-9])?)\//;
   const AUDIO=/^\/(?:Hazzz895\/FckCensorData|fcensor-data\/FkCensorData_(?:0[1-9]|[1-9][0-9]))\/(?:refs\/heads\/)?main\/tracks\/\d{1,20}$/;
   const EXTRA_AUDIO=/^\/(?:seuyh\/FckCensorDataAdditional|kotzillac\/FckCensorData|d1343243423234\/FckCensorData|S4YN3X\/FkCensorData|artikl95-source\/FckCensorData)\/(?:refs\/heads\/)?main\/tracks\/\d{1,20}$/;
+  const PROJECT_BASE='https://raw.githubusercontent.com/Iakovyt/Yandex-Music-UnCensored-Data/refs/heads/main/';
+  const PROJECT_FILES=/^(?:index\.json|catalog\.json|tracks\/[0-9]{1,20}(?:\.mp3)?)$/;
+  const PROJECT_AUDIO=/^tracks\/[0-9]{1,20}(?:\.mp3)?$/;
   const synthetic=id=>/^6000000\d{8}$/.test(String(id));
   const id=v=>/^(\d{1,20})(?::\d{1,20})?$/.exec(String(v??''))?.[1]||'';
-  function allowedUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&HOSTS.has(u.hostname)&&!u.username&&!u.password&&!u.port&&(ROOT.test(u.pathname)||EXTRA_AUDIO.test(u.pathname))?u.href:null}catch{return null}}
-  function audioUrl(value){try{const u=allowedUrl(value);if(!u)return false;const p=new URL(u);return (AUDIO.test(p.pathname)||EXTRA_AUDIO.test(p.pathname))&&!p.search&&!p.hash}catch{return false}}
-  function catalog(value){const map=new Map();const tracks=value?.tracks;if(!tracks||typeof tracks!=='object'||Array.isArray(tracks))return map;for(const [k,v] of Object.entries(tracks)){const key=id(k),url=allowedUrl(typeof v==='string'?v:v?.url);if(key&&url&&audioUrl(url)&&map.size<30000)map.set(key,url)}return map}
+  function projectUrl(value,pattern=PROJECT_FILES){
+    // The own repository must use a literal, canonical URL, not a normalized alias.
+    try{return typeof value==='string'&&value.startsWith(PROJECT_BASE)&&new URL(value).href===value&&pattern.test(value.slice(PROJECT_BASE.length))}catch{return false}
+  }
+  function allowedUrl(value){try{if(projectUrl(value))return value;const u=new URL(value);return u.protocol==='https:'&&HOSTS.has(u.hostname)&&!u.username&&!u.password&&!u.port&&(ROOT.test(u.pathname)||EXTRA_AUDIO.test(u.pathname))?u.href:null}catch{return null}}
+  function legacyAudioUrl(value){try{const u=allowedUrl(value);if(!u)return false;const p=new URL(u);return (AUDIO.test(p.pathname)||EXTRA_AUDIO.test(p.pathname))&&!p.search&&!p.hash}catch{return false}}
+  function audioUrl(value){return projectUrl(value,PROJECT_AUDIO)||legacyAudioUrl(value)}
+  function catalog(value){const map=new Map();const tracks=value?.tracks;if(!tracks||typeof tracks!=='object'||Array.isArray(tracks))return map;for(const [k,v] of Object.entries(tracks)){const key=id(k),url=allowedUrl(typeof v==='string'?v:v?.url);if(key&&url&&legacyAudioUrl(url)&&map.size<30000)map.set(key,url)}return map}
   function cleanText(v){return typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,320):''}
   function artists(v){return cleanText(Array.isArray(v)?v.map(x=>typeof x==='string'?x:x?.name).filter(Boolean).join(', '):v)}
   function duration(v){const n=Number(v);return Number.isFinite(n)&&n>0&&n<=24*60*60*1000?Math.round(n):0}
   function record(key,url,meta={},d){return {id:key,url,title:cleanText(meta.title),artists:artists(meta.artists),durationMs:duration(d??meta.durationMs),synthetic:synthetic(key)}}
+  const PROJECT_SOURCES=new Map([
+    ['legacy','https://github.com/Hazzz895/FckCensorData'],
+    ['v2','https://github.com/fcensor-data/FkCensorData']
+  ]);
+  const PROJECT_RIGHTS=new Set(['artist_permission','rightsholder_permission','permissive_license','public_domain']);
+  const MAX_TRACKS=30000;
+  const numericId=v=>typeof v==='string'&&/^[0-9]{1,20}$/.test(v)&&v===v.trim();
+  const version=v=>typeof v==='string'&&/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/.test(v)&&v===v.trim();
+  const fields=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
+  const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=MAX_TRACKS;
+  const requireProject=(ok,message)=>{if(!ok)throw Error('Неверные данные проекта: '+message)};
+  function projectIndex(value){
+    requireProject(fields(value,['project','schemaVersion','version','counts','sources','tracks'])&&value.project==='Yandex-Music-UnCensored-Data'&&value.schemaVersion===1&&version(value.version),'формат индекса');
+    requireProject(Array.isArray(value.tracks)&&value.tracks.length<=MAX_TRACKS,'число ID');
+    requireProject(Array.isArray(value.sources)&&value.sources.length===PROJECT_SOURCES.size,'источники');
+    const sources=new Map();
+    for(const s of value.sources){
+      requireProject(fields(s,['key','repository','count'])&&PROJECT_SOURCES.has(s.key)&&PROJECT_SOURCES.get(s.key)===s.repository&&!sources.has(s.key)&&count(s.count)&&s.count>0,'описание источника');
+      sources.set(s.key,{declared:s.count,actual:0});
+    }
+    const ids=new Set();let localCount=0,overlap=0;
+    for(const t of value.tracks){
+      requireProject(fields(t,['id','kind','status','sources'])&&numericId(t.id)&&!ids.has(t.id)&&t.status==='pending_review','ID или статус');
+      const local=synthetic(t.id);
+      requireProject(t.kind===(local?'local_synthetic':'yandex_candidate'),'тип ID');
+      requireProject(Array.isArray(t.sources)&&t.sources.length>=1&&t.sources.length<=sources.size&&new Set(t.sources).size===t.sources.length&&t.sources.every(s=>sources.has(s)),'источники ID');
+      ids.add(t.id);if(local)localCount++;if(t.sources.length>1)overlap++;
+      for(const s of t.sources)sources.get(s).actual++;
+    }
+    for(const s of sources.values())requireProject(s.declared===s.actual,'счётчик источника');
+    const expected={unique:ids.size,overlap,local_synthetic:localCount,yandex_candidates:ids.size-localCount,unverified:ids.size};
+    requireProject(fields(value.counts,Object.keys(expected))&&Object.entries(expected).every(([k,n])=>value.counts[k]===n),'счётчик индекса');
+    return {version:value.version,ids,count:ids.size,localCount};
+  }
+  const metadataText=v=>typeof v==='string'&&v.length>0&&v.length<=320&&v===v.trim()&&!/[\u0000-\u001f\u007f]/.test(v);
+  function evidenceUrl(value){
+    try{
+      if(typeof value!=='string'||value.length>2048||/[^\x21-\x7e]|\\/.test(value)||/[?#]/.test(value))return false;
+      const authority=/^https:\/\/([^/]+)/i.exec(value)?.[1];
+      if(!authority||/[:@]/.test(authority))return false;
+      const u=new URL(value);
+      const hostname=u.hostname.replace(/\.$/,'');
+      return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$/.test(hostname)&&! /\.(?:local|internal|localhost|test|invalid)$/.test(hostname);
+    }catch{return false}
+  }
+  function verifiedDate(v){
+    if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v!==v.trim()||v.startsWith('0000'))return false;
+    const d=new Date(v+'T00:00:00.000Z');
+    return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v&&v<=new Date().toISOString().slice(0,10);
+  }
+  function projectCatalog(value){
+    requireProject(fields(value,['schemaVersion','version','count','tracks'])&&value.schemaVersion===1&&version(value.version)&&count(value.count)&&Array.isArray(value.tracks)&&value.tracks.length===value.count,'формат каталога');
+    const out=new Map();
+    for(const t of value.tracks){
+      requireProject(fields(t,['id','title','artists','durationMs','status','url','provenance'])&&numericId(t.id)&&!out.has(t.id)&&t.status==='verified','непроверенный или повторный ID');
+      requireProject(metadataText(t.title)&&metadataText(t.artists)&&Number.isSafeInteger(t.durationMs)&&t.durationMs>0&&t.durationMs<=86400000,'метаданные');
+      requireProject(projectUrl(t.url,PROJECT_AUDIO)&&(t.url===PROJECT_BASE+'tracks/'+t.id||t.url===PROJECT_BASE+'tracks/'+t.id+'.mp3'),'источник аудио');
+      const p=t.provenance;
+      requireProject(fields(p,['basis','evidenceUrl','verifiedAt'])&&PROJECT_RIGHTS.has(p.basis)&&evidenceUrl(p.evidenceUrl)&&verifiedDate(p.verifiedAt),'подтверждение прав');
+      out.set(t.id,record(t.id,t.url,t));
+    }
+    return out;
+  }
   function supplementalCatalog(list){
     const map=new Map();
     if(!Array.isArray(list))return map;
@@ -36,7 +107,7 @@
         const k=id(rawId),target=id(rawTarget);if(!k||!target||map.size>=30000&&!map.has(k))return;
         if(typeof store.urlTemplate!=='string'||(store.urlTemplate.match(/%%/g)||[]).length!==1)return;
         let url=store.urlTemplate.replace('%%',target);if(!/^https:\/\//.test(url))url='https://'+url;
-        if(!audioUrl(url))return;
+        if(!legacyAudioUrl(url))return;
         const old=map.get(k), own=record(k,allowedUrl(url),meta[k]||{},ms);
         map.set(k,{...own,title:own.title||old?.title||'',artists:own.artists||old?.artists||'',durationMs:own.durationMs||old?.durationMs||0});
       }
@@ -94,5 +165,5 @@
   function replacement(old,key,url){return {trackId:old.trackId??String(key),realId:old.realId??String(key),codec:'mp3',bitrate:320,transport:'raw',quality:old.quality||'hq',gain:false,urls:[url],url}}
   function replaceSingle(o,key,url){const k=infoField(o);return k&&id(key)&&typeof url==='string'&&url.startsWith('blob:')&&isPlayable(o[k],key)?{...o,[k]:replacement(o[k],key,url)}:o}
   function replaceBatch(o,map){const k=batchField(o);if(!k)return o;let changed=false;const result=o[k].map(entry=>{const key=id(entry?.trackId),url=map.get(key);if(!url||!String(url).startsWith('blob:')||!isPlayable(entry,key))return entry;changed=true;return replacement(entry,key,url)});return changed?{...o,[k]:result}:o}
-  return Object.freeze({id,synthetic,allowedUrl,audioUrl,catalog,supplementalCatalog,v2Catalog,markdownNames,mergeCatalog,searchIndex,audioType,infoField,batchField,isPlayable,replaceSingle,replaceBatch});
+  return Object.freeze({id,synthetic,allowedUrl,audioUrl,catalog,projectIndex,projectCatalog,supplementalCatalog,v2Catalog,markdownNames,mergeCatalog,searchIndex,audioType,infoField,batchField,isPlayable,replaceSingle,replaceBatch});
 });

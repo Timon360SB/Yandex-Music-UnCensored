@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../extension/popup.js'),'utf8');
 const markup=fs.readFileSync(path.join(__dirname,'../extension/popup.html'),'utf8');
-const ids=['state','statusIndicator','enabled','count','restored','updated','error','refresh','open','themeEnabled','themeState','themeCaption','themeStatusIndicator','modeCover','modePulse','modeOrbit','stageIntensity','intensityValue','stageParticles','stageCapture','stageHint','stageError','waveDiagnostics','diagnosticsState','diagnosticReport'];
+const ids=['state','statusIndicator','enabled','count','restored','updated','ownIndex','ownAudio','ownVersion','ownStatus','error','refresh','open','themeEnabled','themeState','themeCaption','themeStatusIndicator','modeCover','modePulse','modeOrbit','stageIntensity','intensityValue','stageParticles','stageCapture','stageHint','stageError','waveDiagnostics','diagnosticsState','diagnosticReport'];
 function fixture(overrides={}){
   const events=new Map(),elements=new Map(ids.map(id=>[id,{
     checked:false,disabled:false,hidden:false,textContent:'',value:'',dataset:{},attrs:{},
@@ -61,6 +61,30 @@ test('popup retains expected DOM IDs and displays startup status/readable databa
   assert.equal(f.elements.get('updated').dateTime,new Date(f.data.updated).toISOString());
   assert.equal(f.elements.get('refresh').disabled,true);
   assert.equal(f.elements.get('open').disabled,true);
+});
+test('own data status does not confuse indexed IDs with playable audio',async()=>{
+  const f=fixture({runtime:(msg,data)=>({...data,enabled:true,count:2589,ownIndexCount:2556,ownAudioCount:0,ownVersion:'0.2.0',ownState:'ready'})});
+  await f.flush();
+  assert.equal(f.elements.get('count').textContent,new Intl.NumberFormat('ru-RU').format(2589));
+  assert.equal(f.elements.get('ownIndex').textContent,new Intl.NumberFormat('ru-RU').format(2556));
+  assert.equal(f.elements.get('ownAudio').textContent,'0');
+  assert.equal(f.elements.get('ownVersion').textContent,'v0.2.0');
+  assert.match(f.elements.get('ownStatus').textContent,/резерв/i);
+  assert.match(markup,/href="https:\/\/github\.com\/Iakovyt\/Yandex-Music-UnCensored-Data"/);
+});
+test('own database status handles absent, cached and partially loaded fields',async()=>{
+  const f=fixture();await f.flush();
+  assert.equal(f.elements.get('ownIndex').textContent,'—');
+  assert.equal(f.elements.get('ownAudio').textContent,'—');
+  assert.match(f.elements.get('ownStatus').textContent,/не проверена/i);
+  const cached=fixture({runtime:(msg,data)=>({...data,enabled:true,ownIndexCount:2556,ownAudioCount:12,ownVersion:'0.2.1',ownState:'cached'})});
+  await cached.flush();
+  assert.equal(cached.elements.get('ownAudio').textContent,'12');
+  assert.match(cached.elements.get('ownStatus').textContent,/кэш/i);
+  const partial=fixture({runtime:(msg,data)=>({...data,enabled:true,ownIndexCount:2556,ownAudioCount:0,ownVersion:'0.2.0',ownState:'partial'})});
+  await partial.flush();
+  assert.match(partial.elements.get('ownStatus').textContent,/частично/i);
+  assert.match(partial.elements.get('ownStatus').textContent,/резерв/i);
 });
 test('popup toggle and refresh use existing message protocol and indicate loading',async()=>{
   let complete;

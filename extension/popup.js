@@ -10,11 +10,23 @@ function buttons(){
   $('open').setAttribute('aria-busy',String(opening));
 }
 function error(message=''){$('error').hidden=!message;$('error').textContent=message}
+function renderOwnData(){
+  const metric=value=>Number.isSafeInteger(value)&&value>=0?formatCount(value):'—';
+  $('ownIndex').textContent=metric(last.ownIndexCount);
+  $('ownAudio').textContent=metric(last.ownAudioCount);
+  $('ownVersion').textContent=typeof last.ownVersion==='string'&&/^\d+\.\d+\.\d+$/.test(last.ownVersion)&&last.ownVersion.length<=30?'v'+last.ownVersion:'—';
+  const ownState={ready:'База подключена',partial:'Загружена частично',cached:'Используется кэш',unavailable:'База недоступна'}[last.ownState];
+  if(!ownState||(!last.enabled&&last.ownState==='unavailable'&&!last.ownUpdated)){
+    $('ownStatus').textContent='База ещё не проверена';return;
+  }
+  $('ownStatus').textContent=ownState+(last.ownAudioCount>0?' · свои записи в приоритете':' · аудио из старых источников (резерв)');
+}
 function render(s){
   last={...last,...s,enabled:s.enabled===true};
   $('enabled').checked=last.enabled;
   $('count').textContent=formatCount(last.count);
   $('restored').textContent=formatCount(last.restored);
+  renderOwnData();
   const updated=new Date(last.updated);
   if(last.updated&&Number.isFinite(updated.getTime())){
     $('updated').textContent=updated.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+', '+updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});

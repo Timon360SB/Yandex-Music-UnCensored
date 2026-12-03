@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Yandex-Music-UnCensored",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Антицензура, восстановленные треки и оформление штатного интерфейса Яндекс Музыки.",
   "minimum_chrome_version": "116",
   "permissions": [

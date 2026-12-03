@@ -25,7 +25,7 @@ test('merged v2 worker searches and serves restored IDs, preserves cached index,
  const own={url:'chrome-extension://fixture/popup.html'},site={tab:{id:1},url:'https://music.yandex.ru/'};
  assert.equal((await send({type:'status'},own)).enabled,false);
  const on=await send({type:'toggle',enabled:true},own);
- assert.equal(on.count,36);assert.equal(on.restored,1);assert.equal(saved.catalog.version,4);
+ assert.equal(on.count,36);assert.equal(on.restored,1);assert.equal(saved.catalog.version,5);
  assert.ok(on.ids.includes(extraId));
  assert.equal((await send({type:'audio',id:extraId},site)).ok,true);
  assert.ok(requests.includes(extraUrl));
