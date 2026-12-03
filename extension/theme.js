@@ -1,9 +1,9 @@
 /* Original isolated-world visual theme. No changes to playback, catalog or page APIs. */
 (()=>{
   'use strict';
-  const ATTR='data-fc-theme', FULLSCREEN_ATTR='data-fc-fullscreen', WAVE_ATTR='data-fc-wave', WAVE_SHELL_ATTR='data-fc-wave-shell', COVER_ATTR='data-fc-has-cover', MODE_ATTR='data-fc-stage-mode', INTENSITY='--fc-stage-intensity', HOST='fc-atmosphere', VARS=['--fc-accent','--fc-accent-rgb','--fc-cover',INTENSITY,'--fc-cover-fallback'];
-  const SETTINGS=['themeEnabled','stageMode','stageIntensity'], changedKeys=new Set();
-  let stageMode='cover',stageIntensity=65;
+  const ATTR='data-fc-theme', FULLSCREEN_ATTR='data-fc-fullscreen', WAVE_ATTR='data-fc-wave', WAVE_SHELL_ATTR='data-fc-wave-shell', COVER_ATTR='data-fc-has-cover', MODE_ATTR='data-fc-stage-mode', HOST='fc-atmosphere', VARS=['--fc-accent','--fc-accent-rgb','--fc-cover','--fc-readable-shade'];
+  const SETTINGS=['themeEnabled','stageMode','adaptiveShade'], changedKeys=new Set();
+  let stageMode='cover',adaptiveShade=true,readableShade=.22;
   const PLAYER='[class*="PlayerBar"], [class*="playerBar"], [class*="PlayerControls"], [class*="player-controls"], [data-testid="player" i], [data-testid="player-bar" i], [data-testid="player-controls" i], [data-test-id="player-bar" i], [data-test-id="PLAYERBAR_DESKTOP"]';
   // Known native My Wave surfaces: use the actual album cover, not the artist promo or wheel thumbnails.
   const VIBE='[class*="VibePage_root__"]', VIBE_COVER='[class*="VibePage_albumCover"]:not([class*="VibePage_albumCover_hidden"])', VIBE_BAR='[class*="VibePlayerBar_root"],[data-test-id="VIBE_PLAYERBAR"],[data-testid="VIBE_PLAYERBAR"]';
@@ -325,16 +325,23 @@
       const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
       const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return '';
       ctx.drawImage(img,0,0,24,24);
-      const data=ctx.getImageData(0,0,24,24).data,bins=new Map();
+      const data=ctx.getImageData(0,0,24,24).data,bins=new Map(),luminance=new Uint16Array(32);
+      let pixels=0;
       for(let i=0;i+3<data.length;i+=4){
         const r=data[i],g=data[i+1],b=data[i+2],hi=Math.max(r,g,b),lo=Math.min(r,g,b),delta=hi-lo;
-        if(data[i+3]<160||hi<45||lo>228||delta<25)continue;
+        if(data[i+3]<160)continue;
+        const row=Math.floor(i/96);
+        if(row>=5&&row<=18){luminance[Math.min(31,Math.floor((r*.213+g*.715+b*.072)/8))]++;pixels++}
+        if(hi<45||lo>228||delta<25)continue;
         const id=(r>>5)*64+(g>>5)*8+(b>>5),w=.4+delta/255;
         let bin=bins.get(id);if(!bin){bin=[0,0,0,0];bins.set(id,bin)}
         bin[0]+=w;bin[1]+=r*w;bin[2]+=g*w;bin[3]+=b*w;
       }
       let best=null;for(const bin of bins.values())if(!best||bin[0]>best[0])best=bin;
-      return best?brighten(best.slice(1).map(v=>v/best[0])):''
+      let cumulative=0,level=31;
+      for(let i=0;i<32;i++){cumulative+=luminance[i];if(cumulative>=pixels*.88){level=i;break}}
+      const shade=pixels?Math.min(.62,Math.max(0,(level/31-.37)*1.02)):.22;
+      return {accent:best?brighten(best.slice(1).map(v=>v/best[0])):'',shade}
     }catch{return ''} // Cross-origin canvas taint and unsupported images are normal.
   }
   function setAccent(hex){
@@ -345,8 +352,8 @@
   function applyPreset(){
     if(!enabled||!root)return;
     if(root.getAttribute(MODE_ATTR)!==stageMode)root.setAttribute(MODE_ATTR,stageMode);
-    const normalized=String(stageIntensity/100);
-    if(root.style.getPropertyValue(INTENSITY)!==normalized)root.style.setProperty(INTENSITY,normalized);
+    const shade=adaptiveShade?readableShade.toFixed(3):'0';
+    if(root.style.getPropertyValue(VARS[3])!==shade)root.style.setProperty(VARS[3],shade);
   }
   function clearRoot(target){if(target){target.removeAttribute(ATTR);target.removeAttribute(MODE_ATTR);target.removeAttribute(COVER_ATTR);for(const v of VARS)target.style.removeProperty(v)}}
   function ensureHost(nativeSurface){
@@ -368,19 +375,28 @@
     // Stop only our detached sampling image, never an image owned by the web player.
     try{p.image.removeAttribute('src')}catch{}
   }
-  function cache(key,accent){paletteCache.delete(key);paletteCache.set(key,accent);while(paletteCache.size>20)paletteCache.delete(paletteCache.keys().next().value)}
+  function cache(key,palette){paletteCache.delete(key);paletteCache.set(key,palette);while(paletteCache.size>20)paletteCache.delete(paletteCache.keys().next().value)}
+  function applyPalette(palette,base){
+    setAccent(palette?.accent||base);
+    readableShade=palette?.shade??.22;
+    applyPreset();
+  }
   function sampleLocal(current){
     const img=current.img;const shown=img?safeCover(img.currentSrc||img.src,true,img.complete===true&&img.naturalWidth>=24&&img.naturalHeight>=24):'';if(!shown||identity(shown)!==identity(current.url)||!img?.complete||!img.naturalWidth||!img.naturalHeight||localTried.get(img)===current.url)return false;
-    localTried.set(img,current.url);const accent=sample(img);if(!accent)return false;
-    generation++;cancelSample();cache(current.key,accent);setAccent(accent);return true
+    localTried.set(img,current.url);const palette=sample(img);if(!palette)return false;
+    generation++;cancelSample();cache(current.key,palette);applyPalette(palette,fallback(current.key));return true
   }
   function inspect(){
     if(!enabled||suspended||document.hidden)return;
-    const panel=findFullscreen(),wave=panel?null:findWave();updateFullscreen(panel);updateWave(wave);if(!ensureHost(panel||wave))return;
-    const current=readCover(panel,wave);currentTrack=current;if(current.url){if(root.getAttribute(COVER_ATTR)!=='on')root.setAttribute(COVER_ATTR,'on')}else root.removeAttribute(COVER_ATTR);const fallbackCss=current.fallbackUrl?'url('+JSON.stringify(current.fallbackUrl)+')':'none';if(root.style.getPropertyValue('--fc-cover-fallback')!==fallbackCss)root.style.setProperty('--fc-cover-fallback',fallbackCss);if(current.key===key){if(current.url)sampleLocal(current);return}
+    const panel=findFullscreen(),wave=panel?null:findWave();updateFullscreen(panel);updateWave(wave);
+    const nativeHost=panel||waveShell;
+    const nativeBlur=globalThis.FKArtBlur?.sync(nativeHost);
+    if(!ensureHost(nativeBlur))return;
+    const current=readCover(panel,wave);currentTrack=current;
+    globalThis.FKWallpaper.sync(root,nativeBlur?nativeHost:host,current.url,current.fallbackUrl);
+    if(current.key===key){if(current.url)sampleLocal(current);return}
     key=current.key;generation++;cancelSample();const gen=generation;
-    root.style.setProperty(VARS[2],current.url?'url('+JSON.stringify(current.url)+')':'none');
-    const base=fallback(key);setAccent(paletteCache.get(key)||base);
+    const base=fallback(key);applyPalette(paletteCache.get(key),base);
     if(!current.url||sampleLocal(current)||paletteCache.has(key))return;
     // Try CORS once per cover using a small bounded independent image request.
     // This needs no extension host permissions and sends no extra token/header.
@@ -388,12 +404,12 @@
       const image=new Image();image.crossOrigin='anonymous';image.referrerPolicy='no-referrer';
       const finish=(loaded)=>{
         if(!enabled||suspended||document.hidden||gen!==generation||pending?.image!==image)return;
-        const accent=loaded?sample(image):'';cancelSample();
+        const palette=loaded?sample(image):null;cancelSample();
         if(readCover().key!==current.key){key=null;inspect();return}
-        cache(current.key,accent||base);if(accent)setAccent(accent)
+        cache(current.key,palette);if(palette)applyPalette(palette,base)
       };
       pending={image,timer:setTimeout(()=>finish(false),4500)};image.onload=()=>finish(true);image.onerror=()=>finish(false);image.src=current.fallbackUrl||current.url;
-    }catch{cancelSample();cache(key,base)}
+    }catch{cancelSample();cache(key,null)}
   }
   function stopPolling(){if(interval!==null){clearInterval(interval);interval=null}if(pending){generation++;cancelSample();key=null}}
   function resume(){
@@ -409,13 +425,13 @@
       suspended=false;key=null;document.addEventListener('visibilitychange',visibility);
       window.addEventListener('pagehide',pagehide);window.addEventListener('pageshow',pageshow);resume();return
     }
-    generation++;stopPolling();key=null;currentTrack=null;updateFullscreen(null);updateWave(null);paletteCache.clear();localTried=new WeakMap();host?.remove();host=null;clearRoot(root);root=null;
+    generation++;stopPolling();key=null;currentTrack=null;globalThis.FKWallpaper.clear();globalThis.FKArtBlur?.clear();updateFullscreen(null);updateWave(null);paletteCache.clear();localTried=new WeakMap();host?.remove();host=null;clearRoot(root);root=null;
     document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pagehide',pagehide);window.removeEventListener('pageshow',pageshow)
   }
   function updatePreset(values){
     const has=(k)=>Object.prototype.hasOwnProperty.call(values,k);
-    if(has('stageMode'))stageMode=['cover','pulse','orbit'].includes(values.stageMode)?values.stageMode:'cover';
-    if(has('stageIntensity'))stageIntensity=typeof values.stageIntensity==='number'&&Number.isFinite(values.stageIntensity)?Math.max(0,Math.min(100,values.stageIntensity)):65;
+    if(has('stageMode'))stageMode=values.stageMode==='snow'?'snow':'cover';
+    if(has('adaptiveShade'))adaptiveShade=values.adaptiveShade===undefined||values.adaptiveShade===true;
     // Keep mode changes independent of cover selection and rendering lifecycle.
     // In particular, changing presets does not recreate the host or resample artwork.
     if(has('themeEnabled'))setEnabled(values.themeEnabled===undefined||values.themeEnabled===true);

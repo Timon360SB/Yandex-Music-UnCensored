@@ -1,0 +1,16 @@
+html[data-fc-theme="on"][data-fc-stage-mode="snow"] canvas[data-fc-owned="snow"] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  z-index: 2147483646 !important;
+  display: block !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
+@media (forced-colors: active) {
+  canvas[data-fc-owned="snow"] { display: none !important; }
+}

@@ -1,14 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "Yandex-Music-UnCensored",
-  "version": "0.4.8",
+  "name": "Yandex-Music-UnCensored · Снег (тест)",
+  "version": "0.5.0",
   "description": "Антицензура, восстановленные треки и оформление штатного интерфейса Яндекс Музыки.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
-    "activeTab",
-    "tabCapture",
-    "offscreen"
+    "activeTab"
   ],
   "host_permissions": [
     "https://raw.githubusercontent.com/*"
@@ -18,7 +16,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Yandex-Music-UnCensored",
+    "default_title": "Yandex Music · Снег (тест)",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -38,18 +36,20 @@
       "js": [
         "bridge.js",
         "search.js",
+        "art-blur.js",
+        "wallpaper.js",
         "theme.js",
         "wave-decoration.js",
-        "stage-visual.js",
-        "native-visual.js",
-        "audio-router.js"
+        "snow-settings.js",
+        "snow.js",
+        "theme-diagnostics.js"
       ],
       "run_at": "document_start",
       "world": "ISOLATED",
       "css": [
         "theme.css",
         "wave-decoration.css",
-        "native-visual.css"
+        "snow.css"
       ]
     },
     {
@@ -73,5 +73,6 @@
     "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "version_name": "0.5.0 Snow Beta"
 }

@@ -11,7 +11,7 @@
     <header>
       <img class="mark" src="icons/icon48.png" alt="">
       <h1 aria-label="Yandex-Music-UnCensored"><span class="brand-prefix">Yandex-Music-</span><span class="brand-main">UnCensored</span></h1>
-      <span class="version" aria-label="Версия 0.4.8">0.4.8</span>
+      <span class="version snow-beta" aria-label="Тестовая версия 0.5.0">Тест · 0.5.0</span>
     </header>
 
     <section class="control" aria-labelledby="control-title">
@@ -32,7 +32,7 @@
       <div class="control theme-control">
         <div>
           <h2 id="theme-title">Атмосфера</h2>
-          <p id="themeCaption" class="theme-caption" aria-live="polite">Обложка трека → фон всей страницы</p>
+          <p id="themeCaption" class="theme-caption" aria-live="polite">Размытая обложка трека</p>
           <div id="themeStatusIndicator" class="status theme-status" data-state="loading">
             <span class="dot" aria-hidden="true"></span>
             <span id="themeState" role="status" aria-live="polite">Загрузка…</span>
@@ -44,36 +44,44 @@
         </label>
       </div>
       <div class="stage-controls">
-        <div class="mode-grid" role="group" aria-label="Режим оформления штатного плеера">
+        <div class="mode-grid" role="group" aria-label="Режим оформления">
           <button id="modeCover" class="mode" type="button" aria-pressed="true" disabled>
             <span class="mode-art mode-art-cover" aria-hidden="true"><i></i></span>
             <span>Обложка</span>
           </button>
-          <button id="modePulse" class="mode" type="button" aria-pressed="false" disabled>
-            <span class="mode-art mode-art-pulse" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-            <span>Пульс</span>
-          </button>
-          <button id="modeOrbit" class="mode" type="button" aria-pressed="false" disabled>
-            <span class="mode-art mode-art-orbit" aria-hidden="true"><i></i></span>
-            <span>Орбита</span>
+          <button id="modeSnow" class="mode" type="button" aria-pressed="false" disabled>
+            <svg class="snow-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3.6 10.6l4.1-1.1L6.6 5.4M17.4 18.6l-1.1-4.1 4.1-1.1M6.6 18.6l1.1-4.1-4.1-1.1M20.4 10.6l-4.1-1.1 1.1-4.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Снег</span>
           </button>
         </div>
+        <details id="snowSettings" class="snow-settings" hidden>
+          <summary>Настроить снег</summary>
+          <div class="snow-setting">
+            <label for="snowDensity">Плотность</label><output id="snowDensityValue" for="snowDensity"></output>
+            <input id="snowDensity" type="range" min="10" max="100">
+          </div>
+          <div class="snow-setting">
+            <label for="snowWind">Сила ветра</label><output id="snowWindValue" for="snowWind"></output>
+            <input id="snowWind" type="range" min="0" max="100">
+          </div>
+          <label class="snow-choice">Частота кадров
+            <select id="snowRate">
+              <option value="auto">Авто</option>
+              <option value="30">До 30 FPS</option>
+              <option value="60">До 60 FPS</option>
+            </select>
+          </label>
+          <label class="snow-check"><input id="snowOnSurfaces" type="checkbox"> Снег на элементах</label>
+          <label class="snow-check"><input id="snowPointer" type="checkbox"> Сметать снег курсором</label>
+          <button id="clearSnow" class="diagnostics-button" type="button" disabled>Убрать сугробы</button>
+          <p id="snowActionStatus" class="diagnostics-state" role="status" hidden></p>
+        </details>
         <div class="stage-tools">
-          <details class="stage-tuning">
-          <summary>Настроить эффекты</summary>
-          <label class="slider-label" for="stageIntensity">Интенсивность <output id="intensityValue" for="stageIntensity">65%</output></label>
-          <input id="stageIntensity" type="range" min="0" max="100" step="1" value="65" disabled>
-          <label class="particles-label"><input id="stageParticles" type="checkbox" disabled> Частицы</label>
-          </details>
+          <label class="snow-check"><input id="adaptiveShade" type="checkbox"> Адаптивное затемнение</label>
           <button id="waveDiagnostics" type="button" class="diagnostics-button" title="Проверить определение обложки и фона" aria-describedby="themeCaption" disabled>Диагностика фона</button>
         </div>
         <p id="diagnosticsState" class="diagnostics-state" role="status" hidden></p>
         <textarea id="diagnosticReport" class="diagnostic-report" readonly aria-label="Локальный отчёт диагностики фона" spellcheck="false" rows="5" hidden></textarea>
-        <div class="stage-actions">
-          <button id="stageCapture" type="button" class="stage-capture" aria-pressed="false" aria-describedby="captureNotice" disabled>Подключить звук</button>
-        </div>
-        <p id="captureNotice" class="capture-notice">Звук вкладки, без записи. Эффекты — в «Моей волне» и полноэкранном режиме Яндекса.</p>
-        <p id="stageHint" class="stage-hint" role="status" aria-live="polite">Проверяем вкладку…</p>
         <p id="stageError" class="error stage-error" role="status" hidden></p>
       </div>
     </section>
@@ -124,6 +132,7 @@
       <a href="https://github.com/Hazzz895/FckCensor" target="_blank" rel="noopener noreferrer">Источник идеи ↗</a>
     </footer>
   </main>
+  <script src="snow-settings.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

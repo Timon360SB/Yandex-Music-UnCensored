@@ -1,18 +1,28 @@
-/* Atmosphere — independently designed, optional artwork-reactive music surfaces.
-   The controller supplies vetted artwork and colors, plus a bounded preset intensity. */
+/* Shared blurred artwork and color accents for both appearance modes. */
+@property --fc-readable-shade {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-fc-theme="on"] { transition: --fc-readable-shade 560ms ease-out; }
+}
+
 html[data-fc-theme="on"] {
   color-scheme: dark;
   --fc-ui-accent: var(--fc-accent, #d9ff65);
   /* Cover is the default: actual album artwork, not just its extracted color. */
-  --fc-art-wallpaper-filter: blur(23px) saturate(1.20);
-  --fc-cover-inset: 0;
-  --fc-cover-filter: blur(24px) saturate(1.16);
-  --fc-cover-opacity: calc(.69 + var(--fc-stage-intensity, .65) * .22);
+  --fc-art-wallpaper-filter: blur(35px) saturate(1.23);
+  --fc-cover-inset: -58px;
+  --fc-cover-filter: blur(38px) saturate(1.24);
+  --fc-cover-opacity: .79;
   --fc-backdrop:
-    radial-gradient(ellipse at 75% 4%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.25 + var(--fc-native-energy, 0) * .12)), transparent 58%),
+    radial-gradient(ellipse at 75% 4%, rgba(var(--fc-accent-rgb, 217, 255, 101), .25), transparent 58%),
     radial-gradient(ellipse at 5% 85%, rgba(80, 95, 143, .16), transparent 58%),
     #11141b;
   --fc-scrim:
+    radial-gradient(ellipse at 42% 60%, rgb(5 9 15 / var(--fc-readable-shade)), transparent 78%),
     linear-gradient(90deg, rgba(7, 9, 14, .80), rgba(7, 9, 14, .20) 70%),
     linear-gradient(180deg, rgba(7, 9, 14, .42), rgba(7, 9, 14, .22) 50%, rgba(7, 9, 14, .87));
   --fc-ui-accent: color-mix(in srgb, var(--fc-accent, #d9ff65) 72%, #fff);
@@ -23,32 +33,7 @@ html[data-fc-theme="on"] {
   background-color: #090b10 !important;
 }
 
-/* Mode selects artwork blur/tone and local audio-driven native accents. */
-html[data-fc-theme="on"][data-fc-stage-mode="pulse"] {
-  --fc-art-wallpaper-filter: blur(29px) saturate(1.22);
-  --fc-cover-inset: -26px;
-  --fc-cover-filter: blur(30px) saturate(1.19);
-  --fc-cover-opacity: calc(.64 + var(--fc-stage-intensity, .65) * .24);
-  --fc-backdrop:
-    radial-gradient(ellipse at 65% 38%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.33 + var(--fc-native-energy, 0) * .14)), transparent 64%),
-    radial-gradient(ellipse at 88% 100%, rgba(var(--fc-accent-rgb, 217, 255, 101), .13), transparent 45%),
-    #0d1117;
-}
 
-html[data-fc-theme="on"][data-fc-stage-mode="orbit"] {
-  --fc-art-wallpaper-filter: blur(35px) saturate(1.23);
-  --fc-cover-inset: -58px;
-  --fc-cover-filter: blur(38px) saturate(1.24);
-  --fc-cover-opacity: calc(.57 + var(--fc-stage-intensity, .65) * .24);
-  --fc-backdrop:
-    radial-gradient(ellipse at 70% 14%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.25 + var(--fc-native-energy, 0) * .18)), transparent 57%),
-    radial-gradient(ellipse at 33% 86%, rgba(var(--fc-accent-rgb, 217, 255, 101), .2), transparent 46%),
-    radial-gradient(ellipse at 80% 75%, rgba(91, 67, 167, .22), transparent 50%),
-    #090b11;
-  --fc-scrim:
-    linear-gradient(90deg, rgba(7, 9, 14, .62), transparent 75%),
-    linear-gradient(180deg, rgba(7, 9, 14, .27), rgba(7, 9, 14, .08) 47%, rgba(7, 9, 14, .9));
-}
 
 html[data-fc-theme="on"] body {
   isolation: isolate;
@@ -70,13 +55,47 @@ html[data-fc-theme="on"] #fc-atmosphere[data-fc-owned="atmosphere"]::before {
   content: "";
   position: absolute;
   inset: var(--fc-cover-inset);
-  /* A small trusted original remains visible if the larger CDN rendition fails. */
-  background-image: var(--fc-cover, none), var(--fc-cover-fallback, none);
+  background-image: var(--fc-cover, none);
   background-repeat: no-repeat;
   background-position: center;
   background-size: cover;
   filter: var(--fc-cover-filter);
   opacity: var(--fc-cover-opacity);
+}
+
+/* During the fade the old composited wallpaper lies above the new image. */
+html[data-fc-theme="on"] [data-fc-owned="outgoing-wallpaper"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+html[data-fc-theme="on"] #fc-atmosphere > [data-fc-owned="outgoing-wallpaper"] {
+  background: var(--fc-backdrop);
+}
+
+html[data-fc-theme="on"] #fc-atmosphere > [data-fc-owned="outgoing-wallpaper"]::before {
+  content: "";
+  position: absolute;
+  inset: var(--fc-cover-inset);
+  background: var(--fc-outgoing-cover) center / cover no-repeat;
+  filter: var(--fc-cover-filter);
+  opacity: var(--fc-cover-opacity);
+}
+
+html[data-fc-theme="on"] [data-fc-art-blur="on"] > [data-fc-owned="outgoing-wallpaper"] {
+  z-index: -1;
+  clip-path: inset(0);
+  background-color: var(--fc-native-wallpaper-color);
+  background-image: var(--fc-native-wallpaper-scrim), var(--fc-outgoing-cover);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  filter: var(--fc-art-wallpaper-filter);
+}
+
+html[data-fc-theme="on"] [data-fc-art-blur-position="fixed"] > [data-fc-owned="outgoing-wallpaper"] {
+  position: fixed;
 }
 
 html[data-fc-theme="on"] #fc-atmosphere[data-fc-owned="atmosphere"]::after {
@@ -112,8 +131,12 @@ html[data-fc-theme="on"] :is(
 @media (forced-colors: none) {
   html[data-fc-theme="on"] [data-fc-wave-shell="on"] {
     --fc-wave-scrim:
-      linear-gradient(90deg, rgba(9, 11, 16, .51), rgba(9, 11, 16, .57) 28%, rgba(9, 11, 16, .42) 48%, rgba(9, 11, 16, calc(.35 - var(--fc-stage-intensity, .65) * .19)) 77%, rgba(9, 11, 16, .29)),
+      radial-gradient(ellipse at 72% 54%, rgb(5 9 15 / var(--fc-readable-shade)), transparent 67%),
+      radial-gradient(ellipse at 25% 52%, rgb(5 9 15 / calc(var(--fc-readable-shade) * .63)), transparent 66%),
+      linear-gradient(90deg, rgba(9, 11, 16, .51), rgba(9, 11, 16, .57) 28%, rgba(9, 11, 16, .42) 48%, rgba(9, 11, 16, .227) 77%, rgba(9, 11, 16, .29)),
       linear-gradient(180deg, rgba(7, 9, 14, .26), transparent 36%, transparent 57%, rgba(7, 9, 14, .44));
+    --fc-native-wallpaper-scrim: var(--fc-wave-scrim);
+    --fc-native-wallpaper-color: #10141a;
     background-color: #10141a !important;
     background-image:
       radial-gradient(ellipse at 74% 40%, #232a31, transparent 70%),
@@ -122,25 +145,12 @@ html[data-fc-theme="on"] :is(
     background-position: center !important;
     background-size: cover !important;
   }
-  html[data-fc-theme="on"][data-fc-stage-mode="pulse"] [data-fc-wave-shell="on"] {
-    --fc-wave-scrim:
-      radial-gradient(ellipse at 74% 38%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.06 + var(--fc-native-energy, 0) * .16)), transparent 60%),
-      linear-gradient(90deg, rgba(9, 11, 16, .57), rgba(9, 11, 16, .54) 35%, rgba(9, 11, 16, .26) 76%, rgba(9, 11, 16, .34)),
-      linear-gradient(180deg, rgba(7, 9, 14, .31), transparent 40%, rgba(7, 9, 14, .45));
-  }
-  html[data-fc-theme="on"][data-fc-stage-mode="orbit"] [data-fc-wave-shell="on"] {
-    --fc-wave-scrim:
-      radial-gradient(ellipse at 75% 45%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.10 + var(--fc-native-energy, 0) * .18)), transparent 54%),
-      linear-gradient(95deg, rgba(9, 11, 16, .61), rgba(9, 11, 16, .57) 37%, rgba(9, 11, 16, .31) 78%, rgba(9, 11, 16, .45)),
-      linear-gradient(180deg, rgba(7, 9, 14, .28), transparent 36%, rgba(7, 9, 14, .49));
-  }
   html[data-fc-theme="on"][data-fc-has-cover="on"] [data-fc-wave-shell="on"] {
-    background-image: var(--fc-wave-scrim), var(--fc-cover, none), var(--fc-cover-fallback, none) !important;
+    background-image: none !important;
+    background-color: transparent !important;
   }
-  /* The direct wallpaper above is the fail-safe. Only a verified native
-     surface with an unused ::before and matching positioning context earns
-     the optional, clipped background-only blur. It paints below native UI. */
-  html[data-fc-theme="on"][data-fc-has-cover="on"] [data-fc-wave-shell="on"][data-fc-art-blur="on"] {
+  /* The body wallpaper supplies the fallback for unverified native layers. */
+  html[data-fc-theme="on"] [data-fc-wave-shell="on"][data-fc-art-blur="on"] {
     isolation: isolate;
   }
   html[data-fc-theme="on"][data-fc-has-cover="on"] [data-fc-wave-shell="on"][data-fc-art-blur="on"]::before {
@@ -151,7 +161,7 @@ html[data-fc-theme="on"] :is(
     pointer-events: none;
     clip-path: inset(0);
     background-color: #10141a;
-    background-image: var(--fc-wave-scrim), var(--fc-cover, none), var(--fc-cover-fallback, none);
+    background-image: var(--fc-wave-scrim), var(--fc-cover, none);
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
@@ -221,27 +231,20 @@ html[data-fc-theme="on"] :is(
     --ym-controls-color-primary-default-enabled: var(--fc-ui-accent);
     --ym-controls-color-primary-default-focused_stroke: var(--fc-ui-accent);
     --fc-fullscreen-scrim:
-      radial-gradient(ellipse at 41% 41%, rgba(7, 9, 14, calc(.34 - var(--fc-stage-intensity, .65) * .15)), rgba(7, 9, 14, .53) 85%),
+      radial-gradient(ellipse at 68% 52%, rgb(5 9 15 / var(--fc-readable-shade)), transparent 76%),
+      radial-gradient(ellipse at 41% 41%, rgba(7, 9, 14, .243), rgba(7, 9, 14, .53) 85%),
       linear-gradient(180deg, rgba(7, 9, 14, .18), transparent 40%, rgba(7, 9, 14, .43));
-  }
-  html[data-fc-theme="on"][data-fc-stage-mode="pulse"] [data-fc-fullscreen="on"] {
-    --fc-fullscreen-scrim:
-      radial-gradient(ellipse at 38% 42%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.07 + var(--fc-native-energy, 0) * .12)), transparent 58%),
-      linear-gradient(120deg, rgba(7, 9, 14, .51), rgba(7, 9, 14, calc(.50 - var(--fc-stage-intensity, .65) * .13)) 42%, rgba(7, 9, 14, .66));
-  }
-  html[data-fc-theme="on"][data-fc-stage-mode="orbit"] [data-fc-fullscreen="on"] {
-    --fc-fullscreen-scrim:
-      radial-gradient(ellipse at 36% 43%, rgba(var(--fc-accent-rgb, 217, 255, 101), calc(.15 + var(--fc-native-energy, 0) * .16)), transparent 52%),
-      linear-gradient(110deg, rgba(7, 9, 14, .55), rgba(7, 9, 14, calc(.55 - var(--fc-stage-intensity, .65) * .16)) 40%, rgba(7, 9, 14, .70));
+    --fc-native-wallpaper-scrim: var(--fc-fullscreen-scrim);
+    --fc-native-wallpaper-color: #090b12;
   }
   html[data-fc-theme="on"][data-fc-has-cover="on"] [data-fc-fullscreen="on"] {
-    background-color: #090b12 !important;
-    background-image: var(--fc-fullscreen-scrim), var(--fc-cover, none), var(--fc-cover-fallback, none) !important;
+    background-color: transparent !important;
+    background-image: none !important;
     background-repeat: no-repeat !important;
     background-position: center !important;
     background-size: cover !important;
   }
-  html[data-fc-theme="on"][data-fc-has-cover="on"] [data-fc-fullscreen="on"][data-fc-art-blur="on"] {
+  html[data-fc-theme="on"] [data-fc-fullscreen="on"][data-fc-art-blur="on"] {
     isolation: isolate;
   }
   html[data-fc-theme="on"][data-fc-has-cover="on"] [data-fc-fullscreen="on"][data-fc-art-blur="on"]::before {
@@ -252,7 +255,7 @@ html[data-fc-theme="on"] :is(
     pointer-events: none;
     clip-path: inset(0);
     background-color: #090b12;
-    background-image: var(--fc-fullscreen-scrim), var(--fc-cover, none), var(--fc-cover-fallback, none);
+    background-image: var(--fc-fullscreen-scrim), var(--fc-cover, none);
     background-repeat: no-repeat;
     background-position: center;
     background-size: cover;
@@ -420,25 +423,22 @@ html[data-fc-theme="on"] [class*="CommonTrack_root_current__"]:not([class*="Comm
     [class*="NewReleaseCard_image__"],
     [class*="ConcertCardWithImage_cover__"],
     [class*="VibeCardView_cover_square__"]
-  ):not([class*="_round__"]):not([class*="_circle__"]):not([data-fc-native-cover]),
-  html[data-fc-theme="on"] [class*="CommonTrack_root__"] :is([class*="PlayButtonWithCover_cover__"], [class*="PlayButtonWithCover_coverImage__"]):not([class*="VibeSmallView_root_radius_round__"] [class*="PlayButtonWithCover_cover__"]):not([class*="VibeSmallView_root_radius_round__"] [class*="PlayButtonWithCover_coverImage__"]):not([class*="_round__"]):not([class*="_circle__"]):not([data-fc-native-cover]) {
+  ):not([class*="_round__"]):not([class*="_circle__"]),
+  html[data-fc-theme="on"] [class*="CommonTrack_root__"] :is([class*="PlayButtonWithCover_cover__"], [class*="PlayButtonWithCover_coverImage__"]):not([class*="VibeSmallView_root_radius_round__"] [class*="PlayButtonWithCover_cover__"]):not([class*="VibeSmallView_root_radius_round__"] [class*="PlayButtonWithCover_coverImage__"]):not([class*="_round__"]):not([class*="_circle__"]) {
     border-radius: var(--fc-corner-art) !important;
   }
-  /* Round the existing current artwork in Cover/Pulse only. Orbit's native
-     50% circle and its local spectrum still take precedence. */
-  html[data-fc-theme="on"]:not([data-fc-stage-mode="orbit"]) :is(
+  /* Round the existing current artwork in both appearance modes. */
+  html[data-fc-theme="on"] :is(
     [class*="VibePage_albumCover__"],
     [class*="AlbumCover_cover__"],
     [data-test-id="VIBE_ALBUM_COVER"],
-    [data-testid="VIBE_ALBUM_COVER"],
-    [data-fc-native-cover="compact"]
+    [data-testid="VIBE_ALBUM_COVER"]
   ):not([class*="_round__"]):not([class*="_circle__"]) {
     border-radius: var(--fc-corner-art) !important;
   }
-  html[data-fc-theme="on"]:not([data-fc-stage-mode="orbit"]) :is(
+  html[data-fc-theme="on"] :is(
     [class*="FullscreenPlayerDesktopPoster_root__"],
-    [class*="FullscreenPlayerDesktopPoster_cover__"],
-    [data-fc-native-cover="large"]
+    [class*="FullscreenPlayerDesktopPoster_cover__"]
   ) {
     border-radius: var(--fc-corner-widget) !important;
   }

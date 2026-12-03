@@ -74,22 +74,20 @@ $('open').addEventListener('click',async()=>{
   finally{opening=false;buttons()}
 });
 
-// Atmosphere and stage preferences are independent of the catalog/anti-censor state.
-const modes={cover:'modeCover',pulse:'modePulse',orbit:'modeOrbit'};
-const prefKeys=['themeEnabled','stageMode','stageIntensity','stageParticles'];
-const prefs={themeEnabled:true,stageMode:'cover',stageIntensity:65,stageParticles:false};
+// Appearance preferences are independent of the catalog/anti-censor state.
+const modes={cover:'modeCover',snow:'modeSnow'};
+const {defaults:snowDefaults,keys:snowKeys,normalize:normalizeSnow}=FKSnowSettings;
+const prefKeys=['themeEnabled','stageMode','adaptiveShade',...snowKeys];
+const prefs={themeEnabled:true,stageMode:'cover',adaptiveShade:true,...snowDefaults};
 const revisions=Object.fromEntries(prefKeys.map(key=>[key,0]));
 const pending=new Set();
-let prefsLoading=true, stageBusy=false, captureActive=false, activeTabId=null, checkingTab=true;
+let prefsLoading=true, activeTabId=null, checkingTab=true;
 let nativeState=null, nativeQueried=false, nativeRevision=0, diagnosticsBusy=false, nativePoll=null;
+let clearingSnow=false;
 function normalizePref(key,value){
-  if(key==='themeEnabled')return value===true||value===undefined;
+  if(key==='themeEnabled'||key==='adaptiveShade')return value===true||value===undefined;
   if(key==='stageMode')return Object.prototype.hasOwnProperty.call(modes,value)?value:'cover';
-  if(key==='stageIntensity'){
-    const number=typeof value==='number'||typeof value==='string'&&value.trim()!==''?Number(value):NaN;
-    return Number.isFinite(number)?Math.max(0,Math.min(100,Math.round(number))):65;
-  }
-  return value===true;
+  return normalizeSnow(key,value);
 }
 function themeStatus(text,state){
   $('themeState').textContent=text;
@@ -98,33 +96,33 @@ function themeStatus(text,state){
 function stageError(message=''){$('stageError').hidden=!message;$('stageError').textContent=message}
 function renderTheme(message){
   $('themeEnabled').checked=prefs.themeEnabled;
-  $('themeEnabled').disabled=prefsLoading||pending.has('themeEnabled')||stageBusy;
+  $('themeEnabled').disabled=prefsLoading||pending.has('themeEnabled');
   themeStatus(message||(prefs.themeEnabled?'Включено':'Выключено'),message?'warning':prefs.themeEnabled?'active':'inactive');
   renderNativeCaption();
 }
 function renderSettings(){
   for(const [mode,id] of Object.entries(modes)){
-    $(id).disabled=prefsLoading||stageBusy||pending.has('themeEnabled')||pending.has('stageMode');
+    $(id).disabled=prefsLoading||pending.has('themeEnabled')||pending.has('stageMode');
     $(id).setAttribute('aria-pressed',String(mode===prefs.stageMode));
   }
-  if(!pending.has('stageIntensity')){
-    $('stageIntensity').value=String(prefs.stageIntensity);
-    $('intensityValue').textContent=prefs.stageIntensity+'%';
+  $('snowSettings').hidden=prefs.stageMode!=='snow';
+  for(const key of ['adaptiveShade',...snowKeys]){
+    const control=$(key);
+    control.disabled=prefsLoading||pending.has(key);
+    if(control.type==='checkbox')control.checked=prefs[key];
+    else control.value=String(prefs[key]);
+    if(control.type==='range')renderRange(control);
   }
-  $('stageIntensity').disabled=prefsLoading||pending.has('stageIntensity');
-  $('stageParticles').checked=prefs.stageParticles;
-  $('stageParticles').disabled=prefsLoading||pending.has('stageParticles');
+}
+function renderRange(control){
+  const value=control.value+'%';
+  $(control.id+'Value').textContent=value;
+  control.setAttribute('aria-valuetext',value);
 }
 function renderStage(){
-  const blocked=checkingTab||stageBusy||activeTabId===null||prefsLoading||pending.has('themeEnabled');
-  $('stageCapture').disabled=blocked;
   $('waveDiagnostics').disabled=checkingTab||activeTabId===null||diagnosticsBusy;
   $('waveDiagnostics').setAttribute('aria-busy',String(diagnosticsBusy));
-  $('stageCapture').textContent=captureActive?'Отключить звук':'Подключить звук';
-  $('stageCapture').setAttribute('aria-pressed',String(captureActive));
-  $('stageCapture').setAttribute('aria-busy',String(stageBusy));
-  $('stageHint').hidden=!checkingTab&&!stageBusy&&activeTabId!==null&&!captureActive;
-  $('stageHint').textContent=checkingTab?'Проверяем вкладку…':stageBusy?'Выполняем…':activeTabId===null?'Открой Яндекс Музыку в активной вкладке.':captureActive?'Звук подключён.':'Звук не подключён.';
+  $('clearSnow').disabled=checkingTab||activeTabId===null||clearingSnow||!prefs.themeEnabled||prefs.stageMode!=='snow';
 }
 chrome.storage?.onChanged?.addListener((changes,area)=>{
   if(area!=='local')return;
@@ -137,9 +135,9 @@ chrome.storage?.onChanged?.addListener((changes,area)=>{
     if(key==='themeEnabled')themeChanged=true;
     if(key==='stageMode')modeChanged=true;
   }
-  if(themeChanged&&!prefs.themeEnabled)captureActive=false;
   if(changed&&!prefsLoading){
     if(themeChanged&&!pending.has('themeEnabled'))renderTheme();
+    else if(modeChanged)renderNativeCaption();
     renderSettings();renderStage();
     if((themeChanged&&!pending.has('themeEnabled')||modeChanged&&!pending.has('stageMode'))&&activeTabId!==null)void readNativeStatus(activeTabId);
   }
@@ -181,7 +179,6 @@ async function savePrefs(values){
   }finally{
     for(const key of keys)pending.delete(key);
     if(changesTheme){
-      if(saved&&!prefs.themeEnabled)captureActive=false;
       renderTheme(saved?'':'Не удалось сохранить');
     }
     renderSettings();renderStage();
@@ -190,14 +187,15 @@ async function savePrefs(values){
   return saved;
 }
 const savePref=(key,value)=>savePrefs({[key]:value});
-$('themeEnabled').addEventListener('change',()=>{if(!stageBusy)return savePref('themeEnabled',$('themeEnabled').checked)});
+$('themeEnabled').addEventListener('change',()=>savePref('themeEnabled',$('themeEnabled').checked));
 for(const [mode,id] of Object.entries(modes)){
-  $(id).addEventListener('click',()=>{if(!stageBusy)return savePrefs({stageMode:mode,themeEnabled:true})});
+  $(id).addEventListener('click',()=>savePrefs({stageMode:mode,themeEnabled:true}));
 }
-$('stageIntensity').addEventListener('input',()=>{$('intensityValue').textContent=normalizePref('stageIntensity',$('stageIntensity').value)+'%'});
-$('stageIntensity').addEventListener('change',()=>savePref('stageIntensity',$('stageIntensity').value));
-$('stageParticles').addEventListener('change',()=>savePref('stageParticles',$('stageParticles').checked));
-
+for(const key of ['adaptiveShade',...snowKeys]){
+  const control=$(key);
+  if(control.type==='range')control.addEventListener('input',()=>renderRange(control));
+  control.addEventListener('change',()=>savePref(key,control.type==='checkbox'?control.checked:control.value));
+}
 function validMusicTab(tab){
   if(!Number.isInteger(tab?.id)||tab.id<0||typeof tab?.url!=='string')return false;
   try {
@@ -209,13 +207,8 @@ async function currentMusicTab(){
   const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
   return validMusicTab(tab)?tab:null;
 }
-async function requestCapture(type,tabId){
-  const res=await chrome.runtime.sendMessage({type,tabId});
-  if(res?.tabId===tabId&&typeof res.active==='boolean')captureActive=res.active;
-  if(!res?.ok||res.tabId!==tabId||typeof res.active!=='boolean')throw Error(res?.error||'Не удалось проверить звук');
-}
 function renderNativeCaption(){
-  let caption='Обложка трека → фон всей страницы', attention=false;
+  let caption='Размытая обложка трека', attention=false;
   if(nativeQueried&&!nativeState){
     caption='Обнови вкладку Яндекс Музыки';attention=prefs.themeEnabled;
   }
@@ -224,7 +217,7 @@ function renderNativeCaption(){
     if(!prefs.themeEnabled)caption='Тема выключена';
     else if(!s.theme){caption='Тема пока не применена';attention=true}
     else if(s.wave&&!s.backdrop&&s.cover){caption='Моя волна: фон не распознан';attention=true}
-    else if(s.cover)caption='Обложка на фоне';
+    else if(s.cover)caption=prefs.stageMode==='snow'?'Обложка и снег':'Размытая обложка трека';
     else{
       caption=s.backdrop?'Нейтральный фон · обложка не найдена':'Обложку не удалось определить';
       attention=true;
@@ -254,14 +247,14 @@ async function readNativeStatus(tabId){
   }
 }
 // A visible popup can stay open across automatic track changes. Read only the
-// existing local status booleans, and serialize against storage/capture work.
+// existing local status booleans, and serialize against storage work.
 function queueNativeRefresh(){
   clearTimeout(nativePoll);nativePoll=null;
   if(document.visibilityState!=='visible'||activeTabId===null)return;
   nativePoll=setTimeout(async()=>{
     nativePoll=null;
     try{
-      if(document.visibilityState!=='visible'||checkingTab||stageBusy||pending.has('themeEnabled')||pending.has('stageMode'))return;
+      if(document.visibilityState!=='visible'||checkingTab||pending.has('themeEnabled')||pending.has('stageMode'))return;
       const tab=await currentMusicTab();
       if(tab?.id!==activeTabId)await checkStageTab();
       else await readNativeStatus(tab.id);
@@ -299,48 +292,31 @@ async function diagnoseWave(){
   finally{diagnosticsBusy=false;renderStage()}
 }
 async function checkStageTab(){
-  checkingTab=true;activeTabId=null;captureActive=false;renderStage();
+  checkingTab=true;activeTabId=null;renderStage();
   nativeRevision++;nativeState=null;nativeQueried=false;renderNativeCaption();
   try{
     const tab=await currentMusicTab();
     activeTabId=tab?.id??null;
-    captureActive=false;
     if(tab){
-      try{await requestCapture('stage-capture-status',tab.id)}
-      catch(e){stageError(e?.message||'Не удалось проверить звук')}
       await readNativeStatus(tab.id);
     }
   }catch(e){stageError(e?.message||'Не удалось проверить вкладку')}
   finally{checkingTab=false;renderStage();queueNativeRefresh()}
 }
-async function ensureTheme(){
-  if(!prefs.themeEnabled){
-    if(!await savePref('themeEnabled',true)||!prefs.themeEnabled)throw Error('Не удалось включить Атмосферу');
-  }
-}
-async function captureAction(){
-  if(checkingTab||stageBusy||prefsLoading||pending.has('themeEnabled')||activeTabId===null)return;
-  const wasActive=captureActive;
-  stageBusy=true;stageError();renderTheme();renderSettings();renderStage();
+$('waveDiagnostics').addEventListener('click',diagnoseWave);
+$('clearSnow').addEventListener('click',async()=>{
+  if(clearingSnow||activeTabId===null)return;
+  const message=$('snowActionStatus');
+  clearingSnow=true;renderStage();
   try{
     const tab=await currentMusicTab();
-    if(tab?.id!==activeTabId){
-      // A stale button cannot start capture on a different tab.
-      await checkStageTab();
-      throw Error('Активная вкладка изменилась. Повтори действие.');
-    }
-    const tabId=tab.id;
-    if(wasActive)await requestCapture('stage-capture-stop',tabId);
-    else{
-      // Native page effects use the tab audio directly.
-      await ensureTheme();
-      await requestCapture('stage-capture-start',tabId);
-    }
-  }catch(e){stageError(e?.message||'Не удалось выполнить действие')}
-  finally{stageBusy=false;renderTheme();renderSettings();renderStage()}
-}
-$('stageCapture').addEventListener('click',captureAction);
-$('waveDiagnostics').addEventListener('click',diagnoseWave);
+    if(tab?.id!==activeTabId)throw Error('Открой вкладку Яндекс Музыки');
+    const result=await sendNative(tab.id,'clear-snow');
+    if(!result?.ok)throw Error('Снег на вкладке выключен');
+    message.textContent='Сугробы убраны';
+  }catch(e){message.textContent=e?.message||'Не удалось убрать сугробы'}
+  finally{message.hidden=false;clearingSnow=false;renderStage()}
+});
 run({type:'status'});
 loadTheme();
 checkStageTab();
