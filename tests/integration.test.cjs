@@ -24,7 +24,7 @@ test('worker and page integration with simulated browser API and web player',asy
  const own={url:'chrome-extension://fixture/popup.html'}, site={tab:{id:1},url:'https://music.yandex.ru/'};
  assert.equal((await send({type:'status'},own)).enabled,false);assert.equal(requests.length,0);
  assert.equal((await send({type:'audio',id:'42'},site)).ok,false);
- assert.equal((await send({type:'toggle',enabled:true},own)).count,2);
+ assert.equal((await send({type:'toggle',enabled:true},own)).count,35);
  assert.equal(requests.filter(x=>x.endsWith('list.json')).length,1);
  assert.equal((await send({type:'audio',id:'42'},{tab:{id:3},url:'https://other.invalid/'})).ok,false);
  let nextBlob=0,blobCount=0; const revoked=[];

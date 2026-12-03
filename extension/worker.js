@@ -1,18 +1,20 @@
 'use strict';
 importScripts('core.js');
+importScripts('supplemental.js');
 importScripts('capture-worker.js');
 const C=FKBrowserCore;
+const EXTRAS=C.supplementalCatalog(FKSupplementalCatalog);
 const LEGACY='https://raw.githubusercontent.com/Hazzz895/FckCensorData/refs/heads/main/';
 const V2='https://raw.githubusercontent.com/fcensor-data/FkCensorData/refs/heads/main/';
 const TTL=6*60*60*1000, PARTIAL_TTL=5*60*1000, MAX_AUDIO=24*1024*1024, MAX_CATALOG=2*1024*1024;
 const SITE=/^https:\/\/music\.yandex\.(ru|com|kz|by|uz)\//;
 let cache=null, task=null, attempted=0, inflight=new Map();
 async function settings(){const v=await chrome.storage.local.get(['enabled']);return {enabled:v.enabled===true}}
-async function bounded(url, limit, timeout) {
+async function bounded(url, limit, timeout, cacheMode='default') {
   const valid=C.allowedUrl(url);if(!valid)throw Error('Источник не разрешён');
   const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),timeout);
   try{
-    const res=await fetch(valid,{signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'default'});
+    const res=await fetch(valid,{signal:ctrl.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:cacheMode});
     if(!res.ok||C.allowedUrl(res.url)!==valid||!res.body)throw Error('Источник недоступен');
     if(Number(res.headers.get('content-length'))>limit)throw Error('Файл слишком большой');
     const reader=res.body.getReader(), chunks=[];let total=0;
@@ -21,7 +23,7 @@ async function bounded(url, limit, timeout) {
     const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}return bytes;
   }finally{clearTimeout(timer)}
 }
-async function text(url){return new TextDecoder().decode(await bounded(url,MAX_CATALOG,8000))}
+async function text(url){return new TextDecoder().decode(await bounded(url,MAX_CATALOG,8000,'no-cache'))}
 async function source(url,parse){const entries=parse(JSON.parse(await text(url)));if(!entries.size)throw Error('Пустой или неверный список');return entries}
 async function names(url){const map=C.markdownNames(await text(url));if(!map.size)throw Error('Нет названий');return map}
 function previousSource(v2){return new Map([...(cache?.entries||[])].filter(([,v])=>v2?v.url.startsWith('https://raw.githubusercontent.com/fcensor-data/'):v.url.startsWith('https://raw.githubusercontent.com/Hazzz895/')))}
@@ -31,13 +33,13 @@ async function load(force=false){
     if(!cache){
       const saved=(await chrome.storage.local.get('catalog')).catalog;
       if(saved?.entries&&typeof saved.updated==='number'){
-        // v0.1 saved id->url; v0.2 saves complete records. Keep fallback data but force upgrade.
-        const entries=C.mergeCatalog(new Map(Object.entries(saved.entries)),new Map());
-        cache={entries,updated:saved.version===2?saved.updated:0,error:saved.error||'',partial:saved.partial===true};
+        // Refresh old cache formats to include newly supported catalog shards; retain fallback records.
+        const entries=C.mergeCatalog(new Map(Object.entries(saved.entries)),new Map(),new Map(),EXTRAS);
+        cache={entries,updated:saved.version===4?saved.updated:0,error:saved.error||'',partial:saved.partial===true};
       }
     }
     if(!force&&cache&&Date.now()-cache.updated<(cache.partial?PARTIAL_TTL:TTL))return cache;
-    if(!force&&Date.now()-attempted<60_000)return cache||{entries:new Map(),updated:0,error:'Повторная попытка через минуту'};
+    if(!force&&Date.now()-attempted<60_000)return cache||{entries:new Map(EXTRAS),updated:0,error:'Повторная попытка через минуту'};
     attempted=Date.now();
     const [old,extended,oldNames,newNames]=await Promise.allSettled([
       source(LEGACY+'list.json',C.catalog),
@@ -46,7 +48,7 @@ async function load(force=false){
       names(V2+'README.md')
     ]);
     if(old.status==='rejected'&&extended.status==='rejected'){
-      cache={entries:cache?.entries||new Map(),updated:cache?.updated||0,error:'Не удалось загрузить каталоги; используется сохранённая база',partial:true};
+      cache={entries:cache?.entries||new Map(EXTRAS),updated:cache?.updated||0,error:'Не удалось загрузить каталоги; используется сохранённая база',partial:true};
       return cache;
     }
     // Preserve records from temporarily unavailable sources; do not retain deleted records from a successful refresh.
@@ -56,10 +58,10 @@ async function load(force=false){
     for(const [id,r] of cache?.entries||[])if(r.title)allNames.set(id,{title:r.title,artists:r.artists});
     if(oldNames.status==='fulfilled')for(const [id,r] of oldNames.value)allNames.set(id,r);
     if(newNames.status==='fulfilled')for(const [id,r] of newNames.value)allNames.set(id,r);
-    const entries=C.mergeCatalog(legacy,v2,allNames);
+    const entries=C.mergeCatalog(legacy,v2,allNames,EXTRAS);
     const partial=[old,extended,oldNames,newNames].some(x=>x.status==='rejected');
     cache={entries,updated:Date.now(),error:partial?'Некоторые источники недоступны; база загружена частично':'',partial};
-    try{await chrome.storage.local.set({catalog:{version:2,entries:Object.fromEntries(entries),updated:cache.updated,error:cache.error,partial}})}catch{}
+    try{await chrome.storage.local.set({catalog:{version:4,entries:Object.fromEntries(entries),updated:cache.updated,error:cache.error,partial}})}catch{}
     return cache;
   })().finally(()=>task=null);return task;
 }

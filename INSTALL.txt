@@ -1,4 +1,4 @@
-Yandex-Music-UnCensored 0.4.5 beta — ПК, Chrome 116+
+Yandex-Music-UnCensored 0.4.7 beta — ПК, Chrome 116+
 
 1. В chrome://extensions отключи старые версии UnCensored и FckCensor.
 2. Распакуй ZIP в новую папку. Включи режим разработчика → Загрузить распакованное.

@@ -2,18 +2,20 @@ const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=name=>fs.readFileSync(path.join(__dirname,'../extension',name),'utf8');
 test('merged v2 worker searches and serves restored IDs, preserves cached index, denies URL injection and disabled requests',async()=>{
- const saved={}, listeners=[], requests=[];
+ const saved={catalog:{version:3,updated:Date.now(),entries:{88:'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/88'}}}, listeners=[], requests=[];
  const chrome={storage:{local:{get:async k=>Array.isArray(k)?Object.fromEntries(k.map(x=>[x,saved[x]])):typeof k==='string'?{[k]:saved[k]}:saved,set:async o=>Object.assign(saved,o)}},runtime:{getURL:()=> 'chrome-extension://fixture/',onMessage:{addListener:fn=>listeners.push(fn)}}};
- const local='600000001000001',url='https://raw.githubusercontent.com/fcensor-data/FkCensorData_01/refs/heads/main/tracks/';
+ const local='600000001000001',url='https://raw.githubusercontent.com/fcensor-data/FkCensorData_18/refs/heads/main/tracks/';
  const legacy='https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/';
+ const extraId='77226183',extraUrl='https://raw.githubusercontent.com/seuyh/FckCensorDataAdditional/refs/heads/main/tracks/'+extraId;
  const orig={tracks:{42:legacy+'42',88:legacy+'88'}};
  const v2={sources:[{tracks:{[local]:{title:'Отель Кооператор',artists:[{name:'Валентин Стрыкало'}]}},tracksStorages:[{urlTemplate:url.slice(8)+'%%',trackIds:[42,{id:local,durationMs:200000}]}]}]};
  const md='| | [Без цензуры](https://music.yandex.ru/track/42) | [Исполнитель](https://music.yandex.ru/artist/1) |';
- function fakeFetch(u){requests.push(String(u));let content;
+ function fakeFetch(u,opts){requests.push(String(u));let content;
+   if(/\/(?:list(?:_v2)?\.json|README\.md)$/.test(u))assert.equal(opts.cache,'no-cache');
    if(String(u).endsWith('/list_v2.json'))content=JSON.stringify(v2);
    else if(String(u).endsWith('/list.json'))content=JSON.stringify(orig);
    else if(String(u).endsWith('/README.md'))content=md;
-   else if(String(u)===url+local||String(u)===url+'42'){content=new Uint8Array(512);content.set([73,68,51])}
+   else if(String(u)===url+local||String(u)===url+'42'||String(u)===extraUrl){content=new Uint8Array(512);content.set([73,68,51])}
    else throw Error('unexpected network URL '+u);
    const r=new Response(content);Object.defineProperty(r,'url',{value:String(u)});return Promise.resolve(r);
  }
@@ -23,7 +25,10 @@ test('merged v2 worker searches and serves restored IDs, preserves cached index,
  const own={url:'chrome-extension://fixture/popup.html'},site={tab:{id:1},url:'https://music.yandex.ru/'};
  assert.equal((await send({type:'status'},own)).enabled,false);
  const on=await send({type:'toggle',enabled:true},own);
- assert.equal(on.count,3);assert.equal(on.restored,1);
+ assert.equal(on.count,36);assert.equal(on.restored,1);assert.equal(saved.catalog.version,4);
+ assert.ok(on.ids.includes(extraId));
+ assert.equal((await send({type:'audio',id:extraId},site)).ok,true);
+ assert.ok(requests.includes(extraUrl));
  const catalog=await send({type:'catalog'},site);assert.ok(catalog.ids.includes(local));assert.ok(catalog.syntheticIds.includes(local));
  const hit=await send({type:'search',query:'Стрыкало отель'},site);assert.equal(hit.total,1);assert.equal(hit.results[0].id,local);assert.equal(hit.results[0].synthetic,true);assert.equal(hit.results[0].url,undefined);
  const normal=await send({type:'search',query:'без цензуры'},site);assert.equal(normal.results[0].id,'42');
@@ -38,4 +43,18 @@ test('merged v2 worker searches and serves restored IDs, preserves cached index,
  assert.equal((await send({type:'audio',id:local},site)).ok,false);
  const off=await send({type:'search',query:'отель'},site);
  assert.ok(!off.ok||!off.results?.length);
+});
+test('supplemental records are available even if all upstream indexes fail, without losing cached primary entries',async()=>{
+ const saved={enabled:true,catalog:{version:3,updated:Date.now(),entries:{88:'https://raw.githubusercontent.com/Hazzz895/FckCensorData/main/tracks/88'}}},listeners=[];
+ const chrome={storage:{local:{get:async k=>Array.isArray(k)?Object.fromEntries(k.map(x=>[x,saved[x]])):{[k]:saved[k]},set:async o=>Object.assign(saved,o)}},runtime:{getURL:()=> 'chrome-extension://fixture/',onMessage:{addListener:fn=>listeners.push(fn)}}};
+ const w=vm.createContext({chrome,fetch:async()=>{throw Error('offline')},URL,TextDecoder,AbortController,Uint8Array,btoa,setTimeout,clearTimeout,console});w.importScripts=n=>vm.runInContext(source(n),w,{filename:n});
+ vm.runInContext(source('worker.js'),w,{filename:'worker.js'});
+ const send=(msg,sender)=>new Promise(resolve=>listeners[0](msg,sender,resolve));
+ const own={url:'chrome-extension://fixture/popup.html'},site={tab:{id:1},url:'https://music.yandex.ru/'};
+ const x=await send({type:'status'},own);
+ assert.equal(x.count,34);
+ assert.ok(x.ids.includes('88'));
+ assert.ok(x.ids.includes('77226183'));
+ assert.ok(x.error);
+ assert.equal((await send({type:'audio',id:'77226183'},site)).ok,false);
 });
